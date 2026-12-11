@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { addTask, loadTasks, parseTags, saveTasks, STORAGE_KEY, type Task } from "../../src/tasks";
+import { addTask, BACKUP_KEY, loadTasks, parseTags, saveTasks, STORAGE_KEY, type Task } from "../../src/tasks";
 
 beforeEach(() => {
   localStorage.clear();
@@ -71,7 +71,7 @@ describe("addTask", () => {
 
 describe("loadTasks and saveTasks", () => {
   test("load an empty list when nothing is stored", () => {
-    expect(loadTasks()).toEqual([]);
+    expect(loadTasks()).toEqual({ tasks: [], unreadable: false, canSave: true });
   });
 
   test("keep every task, in order, with its due date and tags", () => {
@@ -82,54 +82,123 @@ describe("loadTasks and saveTasks", () => {
 
     saveTasks(tasks);
 
-    expect(loadTasks()).toEqual(tasks);
+    expect(loadTasks()).toEqual({ tasks, unreadable: false, canSave: true });
+    expect(localStorage.getItem(BACKUP_KEY)).toBeNull();
   });
 
-  test("load an empty list from stored data that is not JSON", () => {
+  test("an empty stored list is read in full", () => {
+    localStorage.setItem(STORAGE_KEY, "[]");
+
+    expect(loadTasks()).toEqual({ tasks: [], unreadable: false, canSave: true });
+    expect(localStorage.getItem(BACKUP_KEY)).toBeNull();
+  });
+
+  test("stored data that is not JSON is reported and backed up", () => {
     localStorage.setItem(STORAGE_KEY, "not json {");
 
-    expect(loadTasks()).toEqual([]);
+    expect(loadTasks()).toEqual({ tasks: [], unreadable: true, canSave: true });
+    expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toEqual(["not json {"]);
+    expect(localStorage.getItem(STORAGE_KEY)).toBe("not json {");
   });
 
-  test("load an empty list from stored data that is not a list", () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ title: "Buy oat milk" }));
+  test("stored data that is not a list is reported and backed up", () => {
+    const raw = JSON.stringify({ title: "Buy oat milk" });
+    localStorage.setItem(STORAGE_KEY, raw);
 
-    expect(loadTasks()).toEqual([]);
+    expect(loadTasks()).toEqual({ tasks: [], unreadable: true, canSave: true });
+    expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toEqual([raw]);
   });
 
-  test("drop stored entries that are not tasks", () => {
+  test("stored entries that are not tasks are left out, reported and backed up whole", () => {
     const valid: Task = { id: "a1", title: "Buy oat milk", dueDate: null, tags: ["errands"] };
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify([
-        valid,
-        null,
-        "Book the van for Saturday",
-        { id: "a2", title: 7, dueDate: null, tags: [] },
-        { id: "a3", title: "Plan the allotment rota", dueDate: 20270314, tags: [] },
-        { id: "a4", title: "Plan the allotment rota", dueDate: null, tags: ["garden", 2] },
-        { id: "a5", title: "Plan the allotment rota", dueDate: null },
-      ]),
-    );
+    const raw = JSON.stringify([
+      valid,
+      null,
+      "Book the van for Saturday",
+      { id: "a2", title: 7, dueDate: null, tags: [] },
+      { id: "a3", title: "Plan the allotment rota", dueDate: 20270314, tags: [] },
+      { id: "a4", title: "Plan the allotment rota", dueDate: null, tags: ["garden", 2] },
+      { id: "a5", title: "Plan the allotment rota", dueDate: null },
+    ]);
+    localStorage.setItem(STORAGE_KEY, raw);
 
-    expect(loadTasks()).toEqual([valid]);
+    expect(loadTasks()).toEqual({ tasks: [valid], unreadable: true, canSave: true });
+    expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toEqual([raw]);
   });
 
-  test("load an empty list when storage cannot be read", () => {
+  test("the backup survives saving a new list over the unreadable one", () => {
+    localStorage.setItem(STORAGE_KEY, "not json {");
+    const { tasks } = loadTasks();
+
+    expect(saveTasks(addTask(tasks, { title: "Buy oat milk" }))).toBe(true);
+
+    expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toEqual(["not json {"]);
+    expect(loadTasks()).toMatchObject({ tasks: [{ title: "Buy oat milk" }], unreadable: false });
+  });
+
+  test("loading the same unreadable data again keeps one copy of it", () => {
+    localStorage.setItem(STORAGE_KEY, "not json {");
+
+    loadTasks();
+    loadTasks();
+
+    expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toEqual(["not json {"]);
+  });
+
+  test("a later unreadable list is backed up beside the earlier one", () => {
+    localStorage.setItem(STORAGE_KEY, "not json {");
+    loadTasks();
+    localStorage.setItem(STORAGE_KEY, "[1, 2]");
+
+    loadTasks();
+
+    expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toEqual(["not json {", "[1, 2]"]);
+  });
+
+  test("a backup in another shape is kept, with the new copy beside it", () => {
+    localStorage.setItem(BACKUP_KEY, "left by hand");
+    localStorage.setItem(STORAGE_KEY, "not json {");
+
+    loadTasks();
+
+    expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toEqual(["left by hand", "not json {"]);
+  });
+
+  test("a backup that is JSON but not a list of strings is kept whole", () => {
+    localStorage.setItem(BACKUP_KEY, "[3]");
+    localStorage.setItem(STORAGE_KEY, "not json {");
+
+    loadTasks();
+
+    expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toEqual(["[3]", "not json {"]);
+  });
+
+  test("unreadable data that cannot be backed up may not be saved over", () => {
+    const full = {
+      getItem: (key: string) => (key === STORAGE_KEY ? "not json {" : null),
+      setItem: () => {
+        throw new Error("storage is full");
+      },
+    } as unknown as Storage;
+
+    expect(loadTasks(full)).toEqual({ tasks: [], unreadable: true, canSave: false });
+  });
+
+  test("storage that cannot be read may not be saved over", () => {
     const broken = {
       getItem: () => {
         throw new Error("storage is switched off");
       },
     } as unknown as Storage;
 
-    expect(loadTasks(broken)).toEqual([]);
+    expect(loadTasks(broken)).toEqual({ tasks: [], unreadable: false, canSave: false });
   });
 
   test("save reports that the list was kept", () => {
     const tasks = addTask([], { title: "Buy oat milk" });
 
     expect(saveTasks(tasks)).toBe(true);
-    expect(loadTasks()).toEqual(tasks);
+    expect(loadTasks().tasks).toEqual(tasks);
   });
 
   test("save reports, without throwing, that storage could not be written", () => {

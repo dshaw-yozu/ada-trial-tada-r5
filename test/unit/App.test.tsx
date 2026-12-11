@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
-import { STORAGE_KEY } from "../../src/tasks";
+import { BACKUP_KEY, STORAGE_KEY } from "../../src/tasks";
 
 beforeEach(() => {
   localStorage.clear();
@@ -181,5 +181,62 @@ describe("when the browser cannot store the list", () => {
     unmount();
     render(<App />);
     expect(taskTitles()).toEqual(["Book the van for Saturday"]);
+  });
+});
+
+describe("when the stored list cannot be read in full", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("a list that is not JSON is reported, and adding a task keeps a copy of it", () => {
+    localStorage.setItem(STORAGE_KEY, "not json {");
+
+    render(<App />);
+    expect(screen.getByRole("status").textContent).toContain("Your saved list could not be read in full");
+    addTask("Buy oat milk");
+
+    expect(taskTitles()).toEqual(["Buy oat milk"]);
+    expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toEqual(["not json {"]);
+  });
+
+  test("tasks that can be read are shown, and the whole stored list is kept after an add", () => {
+    const raw = JSON.stringify([
+      { id: "a1", title: "Water the tomato seedlings", dueDate: null, tags: [] },
+      { id: "a2", title: 7, dueDate: null, tags: [] },
+    ]);
+    localStorage.setItem(STORAGE_KEY, raw);
+    const { unmount } = render(<App />);
+    expect(screen.getByRole("status")).toBeDefined();
+
+    addTask("Buy oat milk");
+
+    expect(taskTitles()).toEqual(["Buy oat milk", "Water the tomato seedlings"]);
+    expect(JSON.parse(localStorage.getItem(BACKUP_KEY)!)).toEqual([raw]);
+    unmount();
+    render(<App />);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(taskTitles()).toEqual(["Buy oat milk", "Water the tomato seedlings"]);
+  });
+
+  test("a list that cannot be backed up is not saved over, and the task is not shown as added", () => {
+    localStorage.setItem(STORAGE_KEY, "not json {");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage is full");
+    });
+    render(<App />);
+    vi.restoreAllMocks();
+
+    addTask("Buy oat milk");
+
+    expect(screen.getByRole("alert").textContent).toContain("Your task was not saved");
+    expect(screen.getByText("No tasks yet.")).toBeDefined();
+    expect(localStorage.getItem(STORAGE_KEY)).toBe("not json {");
+  });
+
+  test("a list that is read in full gives no notice", () => {
+    render(<App />);
+
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

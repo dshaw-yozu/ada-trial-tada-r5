@@ -14,7 +14,8 @@ function formatDueDate(dueDate: string): string {
 }
 
 export function App() {
-  const [tasks, setTasks] = useState<Task[]>(() => loadTasks());
+  const [stored] = useState(() => loadTasks());
+  const [tasks, setTasks] = useState<Task[]>(stored.tasks);
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [tags, setTags] = useState("");
@@ -26,7 +27,7 @@ export function App() {
     if (next === tasks) return;
 
     // A task that could not be kept is not shown as added; the form keeps it so the person can try again.
-    if (!saveTasks(next)) {
+    if (!stored.canSave || !saveTasks(next)) {
       setSaveFailed(true);
       return;
     }
@@ -57,6 +58,13 @@ export function App() {
         </label>
         <button type="submit">Add task</button>
       </form>
+
+      {stored.unreadable && (
+        <p role="status">
+          Your saved list could not be read in full, so some tasks may not be shown. What was saved has been kept in this
+          browser, not deleted.
+        </p>
+      )}
 
       {saveFailed && <p role="alert">Your task was not saved. The browser could not store it, so it was not added. Try again.</p>}
 
