@@ -18,14 +18,21 @@ export function App() {
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [tags, setTags] = useState("");
+  const [saveFailed, setSaveFailed] = useState(false);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = addTask(tasks, { title, dueDate, tags });
     if (next === tasks) return;
 
+    // A task that could not be kept is not shown as added; the form keeps it so the person can try again.
+    if (!saveTasks(next)) {
+      setSaveFailed(true);
+      return;
+    }
+
+    setSaveFailed(false);
     setTasks(next);
-    saveTasks(next);
     setTitle("");
     setDueDate("");
     setTags("");
@@ -50,6 +57,8 @@ export function App() {
         </label>
         <button type="submit">Add task</button>
       </form>
+
+      {saveFailed && <p role="alert">Your task was not saved. The browser could not store it, so it was not added. Try again.</p>}
 
       {tasks.length === 0 ? (
         <p>No tasks yet.</p>

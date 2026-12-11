@@ -65,10 +65,12 @@ export function loadTasks(storage: Storage = localStorage): Task[] {
   }
 }
 
-export function saveTasks(tasks: Task[], storage: Storage = localStorage): void {
+// Gives false when storage is full or switched off, so the caller can say the list was not kept.
+export function saveTasks(tasks: Task[], storage: Storage = localStorage): boolean {
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    return true;
   } catch {
-    // Storage can be full or switched off; the list still works for this visit.
+    return false;
   }
 }

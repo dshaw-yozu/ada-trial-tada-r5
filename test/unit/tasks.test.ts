@@ -125,13 +125,20 @@ describe("loadTasks and saveTasks", () => {
     expect(loadTasks(broken)).toEqual([]);
   });
 
-  test("save without failing when storage cannot be written", () => {
+  test("save reports that the list was kept", () => {
+    const tasks = addTask([], { title: "Buy oat milk" });
+
+    expect(saveTasks(tasks)).toBe(true);
+    expect(loadTasks()).toEqual(tasks);
+  });
+
+  test("save reports, without throwing, that storage could not be written", () => {
     const full = {
       setItem: () => {
         throw new Error("storage is full");
       },
     } as unknown as Storage;
 
-    expect(() => saveTasks(addTask([], { title: "Buy oat milk" }), full)).not.toThrow();
+    expect(saveTasks(addTask([], { title: "Buy oat milk" }), full)).toBe(false);
   });
 });

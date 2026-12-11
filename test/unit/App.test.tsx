@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../src/App";
 import { STORAGE_KEY } from "../../src/tasks";
 
@@ -128,4 +128,58 @@ test("a stored due date that is not a date is shown as stored", () => {
   render(<App />);
 
   expect(screen.getByText("Due next spring")).toBeDefined();
+});
+
+describe("when the browser cannot store the list", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function failWrites() {
+    return vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("storage is full");
+    });
+  }
+
+  test("the task is not shown as added, the person is told, and the form keeps what they typed", () => {
+    render(<App />);
+    failWrites();
+
+    addTask("Renew the bike insurance", { dueDate: "2027-03-14", tags: "home, admin" });
+
+    expect(screen.getByRole("alert").textContent).toContain("Your task was not saved");
+    expect(screen.getByText("No tasks yet.")).toBeDefined();
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Renew the bike insurance");
+    expect((screen.getByLabelText("Due date (optional)") as HTMLInputElement).value).toBe("2027-03-14");
+    expect((screen.getByLabelText("Tags (optional, separated by commas)") as HTMLInputElement).value).toBe("home, admin");
+  });
+
+  test("tasks kept before the failure stay listed and stored", () => {
+    const { unmount } = render(<App />);
+    addTask("Water the tomato seedlings");
+    failWrites();
+
+    addTask("Buy oat milk", { tags: "errands" });
+
+    expect(taskTitles()).toEqual(["Water the tomato seedlings"]);
+    vi.restoreAllMocks();
+    unmount();
+    render(<App />);
+    expect(taskTitles()).toEqual(["Water the tomato seedlings"]);
+  });
+
+  test("trying again once storage works adds the task, keeps it and clears the message", () => {
+    const { unmount } = render(<App />);
+    const setItem = failWrites();
+    addTask("Book the van for Saturday");
+    setItem.mockRestore();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add task" }));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(taskTitles()).toEqual(["Book the van for Saturday"]);
+    unmount();
+    render(<App />);
+    expect(taskTitles()).toEqual(["Book the van for Saturday"]);
+  });
 });
