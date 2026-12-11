@@ -22,6 +22,7 @@ npm run test:browser
 ```
 
 - Unit tests live in `test/unit/`, and browser tests in `test/e2e/`.
+- Against an HTTPS environment, set `BASE_URL`. Firefox trusts the CA in `QA_CA_CERTIFICATE` (by default Ada's local mkcert root), as Chromium and WebKit trust the system's store.
 - `test/coverage/` holds the tests Ada's QA runner keeps. `npm run test:browser` doesn't run them: they run against Ada's QA environment.
 
 ## How Ada runs it
