@@ -311,11 +311,11 @@ test(
 );
 
 test(
-  "TC-20 In Firefox, tasks are added on top and kept across a reload",
+  "TC-20 In Firefox, with the QA environment's certificate accepted, tasks are added on top and kept across a reload",
   {
     tag: ["@AC-1", "@AC-2", "@AC-4", "@R-2", "@R-12"],
     annotation: added(
-      "As TC-19, for Firefox. Firefox does not trust the QA environment's certificate, so this check alone accepts it; the app is the same.",
+      "As TC-19, for Firefox. The QA certificate comes from a local mkcert CA that Firefox does not trust, so the curated Firefox run fails at TLS before the app loads; this check accepts that certificate only, to show the app itself works in Firefox. It does not stand in for the curated test.",
       "A person using Firefox with an empty list.",
       "They add Water the tomato seedlings, Renew the bike insurance due 14 March 2027 tagged home and admin, and Buy oat milk tagged errands, then reload.",
       "The list reads Buy oat milk, Renew the bike insurance, Water the tomato seedlings, each with its due date and tags.",
