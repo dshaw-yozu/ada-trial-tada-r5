@@ -16,6 +16,7 @@ function formatDueDate(dueDate: string): string {
 export function App() {
   const [stored] = useState(() => loadTasks());
   const [tasks, setTasks] = useState<Task[]>(stored.tasks);
+  const [unreadable, setUnreadable] = useState(stored.unreadable);
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [tags, setTags] = useState("");
@@ -23,11 +24,14 @@ export function App() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const next = addTask(tasks, { title, dueDate, tags });
-    if (next === tasks) return;
+    // The list is read again, so tasks another tab has kept since this one loaded are not saved over.
+    const latest = loadTasks();
+    const next = addTask(latest.tasks, { title, dueDate, tags });
+    if (next === latest.tasks) return;
+    if (latest.unreadable) setUnreadable(true);
 
     // A task that could not be kept is not shown as added; the form keeps it so the person can try again.
-    if (!stored.canSave || !saveTasks(next)) {
+    if (!latest.canSave || !saveTasks(next)) {
       setSaveFailed(true);
       return;
     }
@@ -59,7 +63,7 @@ export function App() {
         <button type="submit">Add task</button>
       </form>
 
-      {stored.unreadable && (
+      {unreadable && (
         <p role="status">
           Your saved list could not be read in full, so some tasks may not be shown. What was saved has been kept in this
           browser, not deleted.

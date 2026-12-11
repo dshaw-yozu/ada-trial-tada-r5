@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { addTask, BACKUP_KEY, loadTasks, parseTags, saveTasks, STORAGE_KEY, type Task } from "../../src/tasks";
 
 beforeEach(() => {
@@ -209,5 +209,25 @@ describe("loadTasks and saveTasks", () => {
     } as unknown as Storage;
 
     expect(saveTasks(addTask([], { title: "Buy oat milk" }), full)).toBe(false);
+  });
+});
+
+describe("when the browser blocks site data", () => {
+  beforeEach(() => {
+    vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("load gives an empty list that may not be saved over, without throwing", () => {
+    expect(loadTasks()).toEqual({ tasks: [], unreadable: false, canSave: false });
+  });
+
+  test("save reports, without throwing, that the list was not kept", () => {
+    expect(saveTasks(addTask([], { title: "Buy oat milk" }))).toBe(false);
   });
 });

@@ -86,9 +86,12 @@ function backUp(raw: string, storage: Storage): boolean {
 }
 
 // Stored data that cannot be read in full is backed up before anything may be saved over it.
-export function loadTasks(storage: Storage = localStorage): StoredList {
+// The browser's storage is reached inside the try: where site data is blocked, even reaching it throws.
+export function loadTasks(given?: Storage): StoredList {
+  let storage: Storage;
   let stored: string | null;
   try {
+    storage = given ?? localStorage;
     stored = storage.getItem(STORAGE_KEY);
   } catch {
     // Storage that cannot be read may still hold a list, so nothing is saved over it.
@@ -109,9 +112,9 @@ export function loadTasks(storage: Storage = localStorage): StoredList {
 }
 
 // Gives false when storage is full or switched off, so the caller can say the list was not kept.
-export function saveTasks(tasks: Task[], storage: Storage = localStorage): boolean {
+export function saveTasks(tasks: Task[], storage?: Storage): boolean {
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    (storage ?? localStorage).setItem(STORAGE_KEY, JSON.stringify(tasks));
     return true;
   } catch {
     return false;
