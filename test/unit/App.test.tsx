@@ -1,9 +1,131 @@
-import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, expect, test } from "vitest";
 import { App } from "../../src/App";
+import { STORAGE_KEY } from "../../src/tasks";
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+function addTask(title: string, options: { dueDate?: string; tags?: string } = {}) {
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: title } });
+  if (options.dueDate) fireEvent.change(screen.getByLabelText("Due date (optional)"), { target: { value: options.dueDate } });
+  if (options.tags) fireEvent.change(screen.getByLabelText("Tags (optional, separated by commas)"), { target: { value: options.tags } });
+  fireEvent.click(screen.getByRole("button", { name: "Add task" }));
+}
+
+function taskItems() {
+  return within(screen.getByRole("list", { name: "Tasks" }))
+    .getAllByRole("listitem")
+    .filter((item) => item.parentElement?.getAttribute("aria-label") === "Tasks");
+}
+
+function taskTitles() {
+  return taskItems().map((item) => item.querySelector("span")?.textContent);
+}
 
 test("the app shows its name as the page's heading", () => {
   render(<App />);
 
   expect(screen.getByRole("heading", { level: 1, name: "Ta-Da tasks" })).toBeDefined();
+});
+
+test("an empty list says there are no tasks yet", () => {
+  render(<App />);
+
+  expect(screen.getByText("No tasks yet.")).toBeDefined();
+  expect(screen.queryByRole("list", { name: "Tasks" })).toBeNull();
+});
+
+test("the empty message goes once the first task is added", () => {
+  render(<App />);
+
+  addTask("Book the van for Saturday");
+
+  expect(screen.queryByText("No tasks yet.")).toBeNull();
+  expect(taskTitles()).toEqual(["Book the van for Saturday"]);
+});
+
+test("a newly added task appears at the top of the list", () => {
+  render(<App />);
+
+  addTask("Water the tomato seedlings");
+  addTask("Renew the bike insurance");
+
+  expect(taskTitles()).toEqual(["Renew the bike insurance", "Water the tomato seedlings"]);
+});
+
+test("a task with only a title is accepted and shows no due date or tags", () => {
+  render(<App />);
+
+  addTask("Water the tomato seedlings");
+
+  const [item] = taskItems();
+  expect(item.textContent).toBe("Water the tomato seedlings");
+  expect(within(item).queryByRole("list", { name: "Tags" })).toBeNull();
+});
+
+test("a task added with several tags shows every tag and its due date", () => {
+  render(<App />);
+
+  addTask("Plan the allotment rota", { dueDate: "2027-03-14", tags: "garden, weekend, shared, spring" });
+
+  const [item] = taskItems();
+  const tags = within(within(item).getByRole("list", { name: "Tags" })).getAllByRole("listitem");
+  expect(tags.map((tag) => tag.textContent)).toEqual(["garden", "weekend", "shared", "spring"]);
+  expect(within(item).getByText("Due 14 March 2027")).toBeDefined();
+});
+
+test("a repeated title is added as a second task on top", () => {
+  render(<App />);
+
+  addTask("Buy oat milk");
+  addTask("Water the tomato seedlings");
+  addTask("Buy oat milk");
+
+  expect(taskTitles()).toEqual(["Buy oat milk", "Water the tomato seedlings", "Buy oat milk"]);
+});
+
+test("a blank title adds nothing and keeps what was typed in the other fields", () => {
+  render(<App />);
+
+  addTask("   ", { tags: "errands" });
+
+  expect(screen.getByText("No tasks yet.")).toBeDefined();
+  expect((screen.getByLabelText("Tags (optional, separated by commas)") as HTMLInputElement).value).toBe("errands");
+});
+
+test("the form is cleared after a task is added", () => {
+  render(<App />);
+
+  addTask("Renew the bike insurance", { dueDate: "2027-03-14", tags: "home, admin" });
+
+  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+  expect((screen.getByLabelText("Due date (optional)") as HTMLInputElement).value).toBe("");
+  expect((screen.getByLabelText("Tags (optional, separated by commas)") as HTMLInputElement).value).toBe("");
+});
+
+test("the list is the same when the app is opened again", () => {
+  const { unmount } = render(<App />);
+  addTask("Water the tomato seedlings");
+  addTask("Renew the bike insurance", { dueDate: "2027-03-14", tags: "home, admin" });
+  addTask("Buy oat milk", { tags: "errands" });
+  const before = taskItems().map((item) => item.textContent);
+  unmount();
+
+  render(<App />);
+
+  expect(taskTitles()).toEqual(["Buy oat milk", "Renew the bike insurance", "Water the tomato seedlings"]);
+  expect(taskItems().map((item) => item.textContent)).toEqual(before);
+});
+
+test("a stored due date that is not a date is shown as stored", () => {
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify([{ id: "a1", title: "Plan the allotment rota", dueDate: "next spring", tags: [] }]),
+  );
+
+  render(<App />);
+
+  expect(screen.getByText("Due next spring")).toBeDefined();
 });
