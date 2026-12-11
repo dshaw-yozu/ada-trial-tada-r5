@@ -1,5 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
+// Far behind UTC, a due date read or shown in local time would fall on the day before.
+test.use({ timezoneId: "Pacific/Honolulu" });
+
 test("the app opens on its heading", async ({ page }) => {
   await page.goto("/");
 
